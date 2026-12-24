@@ -69,6 +69,9 @@ Negative `max_retries` disables retries.
 
 ### Cookies and authentication
 
+The client always sends `sl=dm_2`, pinning listing pages to the Extended
+layout this SDK parses. Caller-supplied values for `sl` are overridden.
+
 Pass a raw `Cookie` header value in `Config::cookie`, or provide an external
 `CookieJar` via `Config::cookie_jar`:
 

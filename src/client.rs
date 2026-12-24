@@ -52,28 +52,50 @@ const MAX_RETRIES_LIMIT: i32 = 10;
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(60);
 const MAX_REDIRECTS: usize = 5;
 const MAX_COOKIE_BYTES: usize = 8 << 10;
+/// List-layout selector cookie forced on every request. `dm_2` is the
+/// Extended layout, which is the layout this SDK is adapted to.
+const LAYOUT_COOKIE_NAME: &str = "sl";
+const LAYOUT_COOKIE_VALUE: &str = "dm_2";
 
 /// Custom redirect callback. It runs after the built-in max-hop and
 /// same-origin checks.
 pub type RedirectCallback = Arc<dyn Fn(&Url, &[Url]) -> Result<()> + Send + Sync>;
 
 /// A small cookie store keyed by cookie name. Cookies are sent only to the
-/// client's configured origin.
-#[derive(Clone, Default)]
+/// client's configured origin. The list layout cookie is always pinned to
+/// Extended (`sl=dm_2`) so parser output stays consistent.
+#[derive(Clone)]
 pub struct CookieJar {
     cookies: Arc<Mutex<HashMap<String, String>>>,
 }
 
+impl Default for CookieJar {
+    fn default() -> Self {
+        let jar = Self {
+            cookies: Arc::new(Mutex::new(HashMap::new())),
+        };
+        jar.set(LAYOUT_COOKIE_NAME, LAYOUT_COOKIE_VALUE);
+        jar
+    }
+}
+
 impl CookieJar {
-    /// Creates an empty cookie jar.
+    /// Creates a cookie jar pinned to the Extended list layout.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Sets a cookie value.
+    /// Sets a cookie value. The layout selector cookie is always pinned to
+    /// `sl=dm_2`.
     pub fn set(&self, name: impl Into<String>, value: impl Into<String>) {
+        let name = name.into();
+        let value = if name == LAYOUT_COOKIE_NAME {
+            LAYOUT_COOKIE_VALUE.to_string()
+        } else {
+            value.into()
+        };
         let mut map = lock_recover(&self.cookies);
-        map.insert(name.into(), value.into());
+        map.insert(name, value);
     }
 
     /// Parses and stores a raw `Cookie` header value (`name=value; ...`).
@@ -81,6 +103,11 @@ impl CookieJar {
         let pairs = parse_cookie_header(raw)?;
         let mut map = lock_recover(&self.cookies);
         for (name, value) in pairs {
+            let value = if name == LAYOUT_COOKIE_NAME {
+                LAYOUT_COOKIE_VALUE.to_string()
+            } else {
+                value
+            };
             map.insert(name, value);
         }
         Ok(())
@@ -92,12 +119,23 @@ impl CookieJar {
         map.get(name).cloned()
     }
 
-    /// Returns the `Cookie` header value for the stored cookies.
+    /// Returns the `Cookie` header value for the stored cookies, always
+    /// including the pinned Extended layout cookie (`sl=dm_2`).
     pub fn header_value(&self) -> String {
         let map = lock_recover(&self.cookies);
-        let mut items: Vec<(&String, &String)> = map.iter().collect();
-        items.sort_by(|a, b| a.0.cmp(b.0));
-        items
+        let mut items: Vec<(&String, &String)> = map
+            .iter()
+            .filter(|(k, _)| k.as_str() != LAYOUT_COOKIE_NAME)
+            .collect();
+        let pinned_name = LAYOUT_COOKIE_NAME.to_string();
+        let pinned_value = LAYOUT_COOKIE_VALUE.to_string();
+        let mut rendered: Vec<(String, String)> = items
+            .drain(..)
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        rendered.push((pinned_name, pinned_value));
+        rendered.sort_by(|a, b| a.0.cmp(&b.0));
+        rendered
             .into_iter()
             .map(|(k, v)| format!("{}={}", k, v))
             .collect::<Vec<_>>()

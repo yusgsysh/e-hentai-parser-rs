@@ -567,7 +567,7 @@ fn get_torrent_info_and_validation() {
         );
         assert_eq!(
             req.header("cookie"),
-            Some("ipb_member_id=12345; ipb_pass_hash=abcdef")
+            Some("ipb_member_id=12345; ipb_pass_hash=abcdef; sl=dm_2")
         );
     }
 
@@ -684,7 +684,7 @@ fn torrent_info_errors() {
 
 #[test]
 fn auth_states_and_mytags() {
-    // Authenticated from a real page without a cookie.
+    // Authenticated from a real page without auth cookies.
     let cookie_seen = Arc::new(Mutex::new(Vec::<String>::new()));
     let cookie_handler = cookie_seen.clone();
     let server = TestServer::start(move |req| {
@@ -713,7 +713,7 @@ fn auth_states_and_mytags() {
     assert!(!json.contains("api_key"));
     assert!(!json.contains("api_uid"));
     for cookie in cookie_seen.lock().unwrap().iter() {
-        assert!(cookie.is_empty());
+        assert_eq!(cookie, "sl=dm_2");
     }
 
     // Login page returned, even with a cookie configured.
