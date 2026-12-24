@@ -468,10 +468,13 @@ pub(crate) fn scan_list_page(data: &[u8], search: bool) -> ListPageScan {
                                     if r.cover.is_empty() {
                                         r.cover = tok.attr_or("src", "");
                                     }
-                                } else if (r.cell == "media" && s.in_class("glthumb"))
-                                    || r.cell == "cover"
-                                {
+                                } else if r.cell == "media" && s.in_class("glthumb") {
                                     r.cover = tok.attr_or("src", "");
+                                } else if r.cell == "cover" {
+                                    r.cover = tok.attr_or("data-src", "");
+                                    if r.cover.is_empty() {
+                                        r.cover = tok.attr_or("src", "");
+                                    }
                                 }
                             }
                             _ => {}

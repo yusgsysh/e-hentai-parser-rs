@@ -627,6 +627,19 @@ fn listing_thumbnail_and_extended_fields() {
 }
 
 #[test]
+fn listing_extended_lazy_cover_prefers_data_src() {
+    let mut page = String::from_utf8(extended_listing_html(1)).unwrap();
+    page = page.replacen(
+        r#"<img src="https://cdn.example/e0.jpg" />"#,
+        r#"<img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-src="https://cdn.example/lazy0.jpg" />"#,
+        1,
+    );
+    let results = parse_gallery_list(page.as_bytes()).unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].cover, "https://cdn.example/lazy0.jpg");
+}
+
+#[test]
 fn listing_without_tbody_and_entities() {
     let mut page = String::from_utf8(compact_listing_html(1)).unwrap();
     page = page.replacen("<tbody>", "", 1);

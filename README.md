@@ -44,7 +44,7 @@ use e_hentai_parser::{Config, ErrorKind, Site, new_client};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut cfg = Config::default();
     cfg.site = Site::ExHentai;
-    cfg.cookie = "ipb_member_id=...; ipb_pass_hash=...; igneous=...; sk=...".into();
+    cfg.cookie = "ipb_member_id=...; ipb_pass_hash=...; igneous=...".into();
     cfg.timeout = std::time::Duration::from_secs(30);
     cfg.max_retries = 2;
     cfg.request_interval = std::time::Duration::from_secs(2);
