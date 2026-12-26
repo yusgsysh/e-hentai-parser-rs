@@ -281,7 +281,7 @@ fn detail_html() -> Vec<u8> {
     b.push_str(r#"<div id="rating_count">321</div><div id="rating_label">Average: 4.75</div>"#);
     b.push_str(r#"<div id="taglist"><table><tbody><tr><td>artist:</td><td><div><a href="/tag/0">tag-0</a></div></td></tr></tbody></table></div>"#);
     b.push_str(
-        r#"<div id="gd5"><p><a href="#" onclick="return popUp('https://e-hentai.org/gallerytorrents.php?gid=1',610,590)">Torrent Download (7)</a></p></div>"#,
+        r##"<div id="gd5"><p><a href="#" onclick="return popUp('https://e-hentai.org/gallerytorrents.php?gid=1',610,590)">Torrent Download (7)</a></p></div>"##,
     );
     b.push_str(r#"</body></html>"#);
     b.into_bytes()
