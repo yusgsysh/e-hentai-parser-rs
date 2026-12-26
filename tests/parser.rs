@@ -27,12 +27,14 @@ fn details_html(tags: usize) -> String {
     }
     b.push_str(r#"</tbody></table></div>"#);
     b.push_str(r#"<div id="rating_count">321</div><div id="rating_label">Average: 4.75</div>"#);
-    b.push_str(r#"<a onclick="return gallerytorrents.php?gid=1">Torrent Download (7)</a>"#);
     b.push_str(r#"<div id="taglist"><table><tbody><tr><td>artist:</td><td>"#);
     for i in 0..tags {
         b.push_str(&format!(r#"<div><a href="/tag/{}">tag-{}</a></div>"#, i, i));
     }
     b.push_str(r#"</td></tr></tbody></table></div>"#);
+    b.push_str(
+        r#"<div id="gd5"><p><a href="#" onclick="return popUp('https://e-hentai.org/gallerytorrents.php?gid=1',610,590)">Torrent Download (7)</a></p></div>"#,
+    );
     b.push_str(r#"</body></html>"#);
     b
 }

@@ -21,6 +21,46 @@ pub(crate) struct DetailMeta {
     pub saw_marker: bool,
 }
 
+/// Tracks the "Torrent Download (N)" anchor across tokens. On live pages it
+/// sits in `gd5`, after the gallery metadata and tag list.
+fn observe_torrent_token(
+    scanner: &Scanner<'_>,
+    tok: &Token,
+    torrent_dep: &mut i64,
+    torrent_buf: &mut String,
+    torrent_count: &mut i64,
+) {
+    match tok.token_type {
+        TokenType::StartTag | TokenType::SelfClosingTag => {
+            let onclick = tok.attr("onclick").unwrap_or_default();
+            if tok.tag == "a"
+                && !onclick.is_empty()
+                && onclick.contains("gallerytorrents.php")
+                && *torrent_dep == 0
+            {
+                *torrent_dep = scanner.depth() as i64;
+                torrent_buf.clear();
+            }
+        }
+        TokenType::Text => {
+            if *torrent_dep != 0 {
+                torrent_buf.push_str(&tok.text);
+            }
+        }
+        TokenType::EndTag => {
+            let closing_depth = scanner.depth() as i64 + 1;
+            if *torrent_dep != 0 && tok.tag == "a" && closing_depth == *torrent_dep {
+                if let Some(m) = TORRENT_COUNT_RE.captures(torrent_buf) {
+                    if let Some(c) = m.get(1) {
+                        *torrent_count = parse_i64_exact(c.as_str()).unwrap_or(0);
+                    }
+                }
+                *torrent_dep = 0;
+            }
+        }
+    }
+}
+
 /// Tokenizes `data` once and extracts every field the gallery details
 /// endpoint exposes.
 pub fn parse_gallery_detail(gallery_url: &str, data: &[u8]) -> (GalleryDetail, DetailClass) {
@@ -95,16 +135,29 @@ pub(crate) fn parse_gallery_detail_document(
     let mut ip_banned = false;
     let mut body_scan = String::new();
     let mut meta = DetailMeta::default();
+    let mut sealed = false;
 
     while s.next() {
         let tok: Token = s.token().clone();
+        observe_torrent_token(
+            &s,
+            &tok,
+            &mut torrent_dep,
+            &mut torrent_buf,
+            &mut torrent_count,
+        );
+        if sealed {
+            if tok.token_type == TokenType::EndTag && (tok.tag == "body" || tok.tag == "html") {
+                break;
+            }
+            continue;
+        }
         match tok.token_type {
             TokenType::StartTag | TokenType::SelfClosingTag => {
                 let tag = tok.tag.as_str();
                 let id = tok.id();
                 let class = tok.class();
                 let style = tok.attr("style").unwrap_or_default();
-                let onclick = tok.attr("onclick").unwrap_or_default();
                 if matches!(id.as_str(), "gn" | "gj" | "gdd" | "gdc" | "gd1") {
                     meta.saw_marker = true;
                 }
@@ -134,13 +187,6 @@ pub(crate) fn parse_gallery_detail_document(
                     }
                 } else if tag == "span" && cell_depth != 0 && span_depth == 0 {
                     span_depth = depth;
-                } else if tag == "a"
-                    && !onclick.is_empty()
-                    && onclick.contains("gallerytorrents.php")
-                    && torrent_dep == 0
-                {
-                    torrent_dep = depth;
-                    torrent_buf.clear();
                 } else if id == "taglist" {
                     in_tag_list = true;
                     tag_list_dep = depth;
@@ -217,9 +263,6 @@ pub(crate) fn parse_gallery_detail_document(
                         span_buf.push_str(text);
                     }
                 }
-                if torrent_dep != 0 {
-                    torrent_buf.push_str(text);
-                }
                 if in_tag_list {
                     if td_index == 1 {
                         ns.push_str(text);
@@ -245,14 +288,6 @@ pub(crate) fn parse_gallery_detail_document(
                 if span_depth != 0 && tag == "span" && closing_depth == span_depth {
                     span_depth = 0;
                 }
-                if torrent_dep != 0 && tag == "a" && closing_depth == torrent_dep {
-                    if let Some(m) = TORRENT_COUNT_RE.captures(&torrent_buf) {
-                        if let Some(c) = m.get(1) {
-                            torrent_count = parse_i64_exact(c.as_str()).unwrap_or(0);
-                        }
-                    }
-                    torrent_dep = 0;
-                }
                 if anchor_dep != 0 && tag == "a" && closing_depth == anchor_dep {
                     if !anchor_buf.is_empty() {
                         let namespace = ns.strip_suffix(':').unwrap_or(&ns).to_string();
@@ -277,10 +312,11 @@ pub(crate) fn parse_gallery_detail_document(
                     in_tag_list = false;
                     tag_list_dep = 0;
                     tag_list_tag.clear();
-                    // Every metadata row and the tag list have been captured:
-                    // nothing later on the page can change the result.
+                    // Every metadata row and the tag list have been captured.
+                    // Keep scanning for the torrent link in `gd5`, but ignore
+                    // any later field elements.
                     if cell_count >= gdd_cells.len() {
-                        break;
+                        sealed = true;
                     }
                 }
                 if tag == "body" || tag == "html" {
